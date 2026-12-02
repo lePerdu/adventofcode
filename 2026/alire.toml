@@ -4,7 +4,10 @@ version = "0.1.0-dev"
 
 licenses = "MIT"
 
-executables = ["day1"]
+executables = [
+    "day1",
+    "day2",
+]
 
 [build-switches]
 "*" = { Ada_Version = "Ada2022" }
