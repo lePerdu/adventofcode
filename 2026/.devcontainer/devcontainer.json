@@ -1,0 +1,13 @@
+{
+    "build": {
+        "dockerfile": "./Dockerfile",
+    },
+
+    "customizations": {
+        "zed": {
+            "extensions": [ "ada", "toml" ],
+        },
+    },
+
+    "remoteUser": "devcontainer"
+}
