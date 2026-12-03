@@ -7,7 +7,9 @@ project Adventofcode2026 is
    for Exec_Dir use "bin";
    for Main use (
       "day1.adb",
-      "day2.adb"
+      "day2.adb",
+      --DAYN--
+      "day_template.adb"
    );
 
    package Compiler is
