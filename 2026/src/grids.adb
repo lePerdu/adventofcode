@@ -43,18 +43,22 @@ package body Grids is
    end Append_Row;
 
    function Build (B : Builder) return Grid is
-      Length : constant Natural := B.Rows * B.Cols;
-      Data : constant Data_Access := new Grid_Data (0 .. Length - 1);
-      -- G : Grid :=
-      --    (Rows => B.Rows,
-      --     Cols => B.Cols,
-      --     Data => Grid_Data (0 .. Length - 1));
+      G : Grid
+         (Index_Type'First ..
+            Index_Type (Integer (Index_Type'First) + B.Rows - 1),
+          Index_Type'First ..
+            Index_Type (Integer (Index_Type'First) + B.Cols - 1));
+      I : Index_Type := Index_Type'First;
    begin
-      pragma Assert (Length = Natural (B.Data.Length));
-      for I in B.Data.First_Index .. B.Data.Last_Index loop
-         Data (I) := B.Data (I);
+      pragma Assert (B.Rows * B.Cols = Natural (B.Data.Length));
+      for Row in G'Range (1) loop
+         for Col in G'Range (2) loop
+            G (Row, Col) := B.Data (I);
+            I := Index_Type'Succ (I);
+         end loop;
       end loop;
-      return (Rows => B.Rows, Cols => B.Cols, Data => Data);
+      --  TODO: Does this always copy G?
+      return G;
    end Build;
 
    function Read_From_File (File_Name : String) return Grid is
@@ -73,48 +77,17 @@ package body Grids is
       return Build (B);
    end Read_From_File;
 
-   function Make (Default : Element_Type; Rows, Cols : Natural) return Grid is
-      Length : constant Natural := Rows * Cols;
-      --  TODO: Is there a way to return the literal directly?
-      -- G : constant Grid :=
-      --    (Rows => Rows, Cols => Cols, Data => new Grid_Data (0 .. Length - 1));
-      Data : constant Data_Access := new Grid_Data (0 .. Length - 1);
-   begin
-      for I in Data'Range loop
-         Data (I) := Default;
-      end loop;
-      return (Rows => Rows, Cols => Cols, Data => Data);
-   end Make;
-
-   function Rows (G : Grid) return Natural is (G.Rows);
-   function Cols (G : Grid) return Natural is (G.Cols);
-
-   function Get (G : Grid; Row, Col : Positive) return Element_Type is
-      I : constant Natural := (Natural (Row) - 1) * G.Rows + Natural (Col) - 1;
-   begin
-      pragma Assert (Row <= G.Rows);
-      pragma Assert (Col <= G.Cols);
-      return G.Data (I);
-   end Get;
-
-   function Get_Default (G : Grid; Row, Col : Integer; Default : Element_Type)
+   function Element_Or_Default
+      (G : Grid; Row, Col : Integer; Default : Element_Type)
       return Element_Type is
    begin
       --  TODO: Is there `if X in (0, G.Rows)`?
-      if 0 < Row and then Row <= G.Rows and then
-         0 < Col and then Col <= G.Cols
+      if 0 < Row and then Row <= G'Length (1) and then
+         0 < Col and then Col <= G'Length (2)
       then
-         return Get (G, Row, Col);
+         return G (Index_Type (Row), Index_Type (Col));
       else
          return Default;
       end if;
-   end Get_Default;
-
-   procedure Set (G : in out Grid; Row, Col : Positive; Val : Element_Type) is
-      I : constant Natural := (Natural (Row) - 1) * G.Rows + Natural (Col) - 1;
-   begin
-      pragma Assert (Row <= G.Rows);
-      pragma Assert (Col <= G.Cols);
-      G.Data (I) := Val;
-   end Set;
+   end Element_Or_Default;
 end Grids;
