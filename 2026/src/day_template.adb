@@ -2,8 +2,10 @@ with Ada.Text_IO; use Ada.Text_IO;
 
 procedure Day_Template is
    procedure Read_Input (File_Name : String) is
+      F : File_Type;
    begin
-      null;
+      Open (F, In_File, File_Name);
+      Close (F);
    end Read_Input;
 
    function Part_1 return Natural is (0);

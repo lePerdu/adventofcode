@@ -8,6 +8,7 @@ project Adventofcode2026 is
    for Main use (
       "day1.adb",
       "day2.adb",
+      "day3.adb",
       --DAYN--
       "day_template.adb"
    );
