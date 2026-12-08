@@ -35,7 +35,6 @@ package body Grids is
    procedure Append_Row (B : in out Builder; New_Row : Row) is
    begin
       Prepare_Row (B);
-      --  TODO: Is there an "append array" call?
       for E of New_Row loop
          B.Data.Append (E);
       end loop;
@@ -57,7 +56,6 @@ package body Grids is
             I := Index_Type'Succ (I);
          end loop;
       end loop;
-      --  TODO: Does this always copy G?
       return G;
    end Build;
 
@@ -81,9 +79,8 @@ package body Grids is
       (G : Grid; Row, Col : Integer; Default : Element_Type)
       return Element_Type is
    begin
-      --  TODO: Is there `if X in (0, G.Rows)`?
-      if 0 < Row and then Row <= G'Length (1) and then
-         0 < Col and then Col <= G'Length (2)
+      if Row in Integer (G'First (1)) .. Integer (G'Last (1)) and then
+         Col in Integer (G'First (2)) .. Integer (G'Last (2))
       then
          return G (Index_Type (Row), Index_Type (Col));
       else
