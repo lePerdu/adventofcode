@@ -1,7 +1,7 @@
 #!/bin/sh
 
 if [ $# -ne 1 ]; then
-    echo "usage: $0 DAY_NUMBER" >2
+    echo "usage: $0 DAY_NUMBER" >&2
     exit 1
 fi
 
