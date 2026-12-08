@@ -8,6 +8,7 @@ executables = [
     "day1",
     "day2",
     "day3",
+    "day4",
     ##DAYN##
     "day_template",
 ]
