@@ -251,7 +251,7 @@ procedure Day5 is
          Value := Queue.Last_Element;
          Queue.Delete_Last;
          for B of Buttons loop
-            Enqueue (Press_Button (V, B));
+            Enqueue (Press_Button (Value, B));
          end loop;
       end loop;
       return Result;
