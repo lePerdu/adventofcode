@@ -52,7 +52,8 @@ procedure Day5 is
              Scalar => Natural'Value (Inner (Inner'First + 1 .. Inner'Last)));
       else
          declare
-            Arrow_Index : constant Natural := Ada.Strings.Fixed.Index (Inner, "->");
+            Arrow_Index : constant Natural :=
+               Ada.Strings.Fixed.Index (Inner, "->");
          begin
             if Arrow_Index = 0 then
                return (Kind => Append, Digit => Dec_Digit'Value (Inner));
@@ -97,7 +98,7 @@ procedure Day5 is
       Close (F);
    end Read_Input;
 
-   type Microwave_Value is new Natural;
+   type Microwave_Value is range 0 .. 9999;
 
    --  TODO: Is there a way around defining this?
    function Hash (V : Microwave_Value) return Ada.Containers.Hash_Type is
@@ -108,11 +109,22 @@ procedure Day5 is
        Hash => Hash,
        Equivalent_Elements => "=");
 
+   function Noop_If_Overflow (State : Microwave_Value; New_State : Natural)
+      return Microwave_Value
+   is
+   begin
+      if New_State <= Natural (Microwave_Value'Last) then
+         return Microwave_Value (New_State);
+      else
+         return State;
+      end if;
+   end Noop_If_Overflow;
+
    function Replace_Digits (State : Microwave_Value; From, To : Dec_Digit)
       return Microwave_Value
    is
       Remainder : Microwave_Value := State;
-      Factor : Microwave_Value := 1;
+      Factor : Natural := 1;
       Result : Microwave_Value := 0;
       Digit : Dec_Digit;
    begin
@@ -125,7 +137,7 @@ procedure Day5 is
          if Digit = From then
             Digit := To;
          end if;
-         Result := Result + Microwave_Value (Digit) * Factor;
+         Result := Result + Microwave_Value (Natural (Digit) * Factor);
          Factor := Factor * 10;
          Remainder := Remainder / 10;
       end loop;
@@ -135,15 +147,15 @@ procedure Day5 is
    function To_Octal_Digits (State : Microwave_Value) return Microwave_Value
    is
       Remainder : Microwave_Value := State;
-      Factor : Microwave_Value := 1;
-      Result : Microwave_Value := 0;
+      Factor : Natural := 1;
+      Result : Natural := 0;
    begin
       while Remainder > 0 loop
-         Result := Result + (Remainder mod 8) * Factor;
+         Result := Result + Natural (Remainder mod 8) * Factor;
          Factor := Factor * 10;
          Remainder := Remainder / 8;
       end loop;
-      return Result;
+      return Noop_If_Overflow (State, Result);
    end To_Octal_Digits;
 
    function Press_Button (State : Microwave_Value; B : Button)
@@ -151,8 +163,10 @@ procedure Day5 is
    is
    begin
       case B.Kind is
-         when Append => return State * 10 + Microwave_Value (B.Digit);
-         when Multiply => return State * Microwave_Value (B.Scalar);
+         when Append => return
+            Noop_If_Overflow (State, Natural (State) * 10 + Natural (B.Digit));
+         when Multiply => return
+            Noop_If_Overflow (State, Natural (State) * B.Scalar);
          when Divide => return State / Microwave_Value (B.Scalar);
          when Replace => return Replace_Digits (State, B.From, B.To);
          when Octal => return To_Octal_Digits (State);
@@ -173,7 +187,7 @@ procedure Day5 is
       return State;
    end Press_Buttons;
 
-   function Part_1 return Microwave_Value is
+   function Part_1 return Natural is
       Indices : Index_Array (1 .. 3) := [others => 1];
       Len : Positive := 1;
 
@@ -193,23 +207,55 @@ procedure Day5 is
       Seen : Value_Sets.Set;
       Cursor : Value_Sets.Cursor;
       Inserted : Boolean;
+
+      Value : Microwave_Value;
+      Result : Natural := 0;
    begin
       while Len <= 3 loop
          loop
-            Seen.Insert (Press_Buttons (Indices (1 .. Len)), Cursor, Inserted);
+            Value := Press_Buttons (Indices (1 .. Len));
+            Seen.Insert (Value, Cursor, Inserted);
+            if Inserted then
+               Result := Result + Natural (Value);
+            end if;
             exit when not Next_Permutation;
          end loop;
          Len := Len + 1;
       end loop;
-      Put_Line (Seen'Image);
-      return Sum : Microwave_Value := 0 do
-         for V of Seen loop
-            Sum := Sum + V;
-         end loop;
-      end return;
+      return Result;
    end Part_1;
 
-   function Part_2 return Natural is (0);
+   function Part_2 return Natural is
+      package Value_Queues is new Ada.Containers.Vectors
+         (Index_Type => Positive, Element_Type => Microwave_Value);
+
+      Queue : Value_Queues.Vector;
+      Seen : Value_Sets.Set;
+      Result : Natural := 0;
+
+      procedure Enqueue (V : Microwave_Value) is
+         Cursor : Value_Sets.Cursor;
+         Inserted : Boolean;
+      begin
+         Seen.Insert (V, Cursor, Inserted);
+         if Inserted then
+            Queue.Append (V);
+            Result := Result + Natural (V);
+         end if;
+      end Enqueue;
+
+      Value : Microwave_Value;
+   begin
+      Enqueue (0);
+      while not Queue.Is_Empty loop
+         Value := Queue.Last_Element;
+         Queue.Delete_Last;
+         for B of Buttons loop
+            Enqueue (Press_Button (V, B));
+         end loop;
+      end loop;
+      return Result;
+   end Part_2;
 begin
    Read_Input ("input/day5.txt");
 
