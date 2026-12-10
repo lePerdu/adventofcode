@@ -2,29 +2,12 @@ with Ada.Containers.Indefinite_Vectors;
 with Ada.Strings.Fixed;
 with Ada.Strings.Maps.Constants;
 with Ada.Text_IO; use Ada.Text_IO;
+with Integer_Matrices;
 
 procedure Day7 is
    --  TODO: Constrain type to upper case
    subtype Location_Name is String;
    type Location_ID is new Positive;
-
-   --  TODO: Use Hashed_Map?
-   package Location_Tables is new Ada.Containers.Indefinite_Vectors
-      (Index_Type => Location_ID, Element_Type => Location_Name);
-   All_Locations : Location_Tables.Vector;
-
-   function To_Location_ID (Name : Location_Name) return Location_ID is
-   begin
-      for ID in All_Locations.First_Index .. All_Locations.Last_Index loop
-         if All_Locations (ID) = Name then
-            return ID;
-         end if;
-      end loop;
-      All_Locations.Append (Name);
-      return All_Locations.Last_Index;
-   end To_Location_ID;
-
-   Shovel_ID : constant Location_ID := To_Location_ID ("SHOVEL");
 
    type Coord is record
       Row, Col : Integer;
@@ -33,18 +16,6 @@ procedure Day7 is
    type Coord_Delta is record
       Row, Col : Integer;
    end record;
-
-   function "+" (C : Coord; D : Coord_Delta) return Coord is
-      ((C.Row + D.Row, C.Col + D.Col));
-
-   function Between (A, B : Coord) return Coord is
-      Row : constant Integer := (A.Row + B.Row) / 2;
-      Col : constant Integer := (A.Col + B.Col) / 2;
-   begin
-      pragma Assert (Row * 2 = A.Row + B.Row);
-      pragma Assert (Col * 2 = A.Col + B.Col);
-      return (Row, Col);
-   end Between;
 
    function To_String (C : Coord) return String is
       (Ada.Strings.Fixed.Trim (C.Row'Image, Ada.Strings.Left)
@@ -65,21 +36,25 @@ procedure Day7 is
 
    package Instruction_Vectors is new Ada.Containers.Indefinite_Vectors
       (Index_Type => Positive, Element_Type => Instruction_Type);
-   All_Instructions : Instruction_Vectors.Vector;
 
-   function Get_Instruction_For (ID : Location_ID) return Instruction_Type is
+   --  TODO: Use Hashed_Map?
+   package Location_Tables is new Ada.Containers.Indefinite_Vectors
+      (Index_Type => Location_ID, Element_Type => Location_Name);
+   All_Locations : Location_Tables.Vector;
+
+   function To_Location_ID (Name : Location_Name) return Location_ID is
    begin
-      for I of All_Instructions loop
-         if I.Target_ID = ID then
-            return I;
+      for ID in All_Locations.First_Index .. All_Locations.Last_Index loop
+         if All_Locations (ID) = Name then
+            return ID;
          end if;
       end loop;
-      raise Constraint_Error with
-         "No instruction for location ID: " & ID'Image;
-   end Get_Instruction_For;
+      All_Locations.Append (Name);
+      return All_Locations.Last_Index;
+   end To_Location_ID;
 
    Parse_Error : exception;
-   procedure Parse_Line (Line : String) is
+   function Parse_Line (Line : String) return Instruction_Type is
       Location_Name_Set : Ada.Strings.Maps.Character_Set renames
          Ada.Strings.Maps.Constants.Upper_Set;
 
@@ -115,8 +90,7 @@ procedure Day7 is
                Integer'Value (Line (Row_Cursor .. Comma_Cursor - 1));
             Instr.Position.Col :=
                Integer'Value (Line (Col_Cursor .. Line'Last));
-            All_Instructions.Append (Instr);
-            return;
+            return Instr;
          end;
       end if;
       Cursor := Ada.Strings.Fixed.Index (Line, "is between");
@@ -147,8 +121,7 @@ procedure Day7 is
                First => First, Last => Last);
             Instr.ID2 := To_Location_ID (Line (First .. Last));
 
-            All_Instructions.Append (Instr);
-            return;
+            return Instr;
          end;
       end if;
       Cursor := Ada.Strings.Fixed.Index (Line, "is");
@@ -180,66 +153,151 @@ procedure Day7 is
                First => First, Last => Last);
             Instr.From_ID := To_Location_ID (Line (First .. Last));
 
-            All_Instructions.Append (Instr);
-            return;
+            return Instr;
          end;
       end if;
 
       raise Parse_Error;
    end Parse_Line;
 
-   procedure Read_Input (File_Name : String) is
+   function Read_Input (File_Name : String) return Instruction_Vectors.Vector
+   is
       F : File_Type;
+      Result : Instruction_Vectors.Vector;
    begin
       Open (F, In_File, File_Name);
       while not End_Of_File (F) loop
-         Parse_Line (Get_Line (F));
+         Result.Append (Parse_Line (Get_Line (F)));
       end loop;
       Close (F);
+      return Result;
    end Read_Input;
 
-   function Part_1 return String is
-      type Resolved_Location is record
-         Resolved : Boolean := False;
-         Position : Coord;
-      end record;
-      type Resolved_Array is array (Location_ID range <>) of Resolved_Location;
-      Last_ID : constant Location_ID := Location_ID (All_Locations.Last_Index);
-      Results : Resolved_Array (1 .. Last_ID);
+   All_Instructions : constant Instruction_Vectors.Vector :=
+      Read_Input ("input/day7.txt");
 
-      function Get_Position (ID : Location_ID) return Coord is
-         Instr : constant Instruction_Type := Get_Instruction_For (ID);
-         Result_Record : Resolved_Location renames Results (ID);
-      begin
-         if Result_Record.Resolved then
-            return Result_Record.Position;
-         else
-            declare
-               Position : Coord;
-            begin
-               case Instr.Kind is
-                  when Absolute => Position := Instr.Position;
-                  when Relative => Position :=
-                     Get_Position (Instr.From_ID) + Instr.Relative;
-                  when Between => Position := Between
-                     (Get_Position (Instr.ID1), Get_Position (Instr.ID2));
-               end case;
-               Result_Record.Position := Position;
-               Result_Record.Resolved := True;
-               return Position;
-            end;
-         end if;
-      end Get_Position;
+   Shovel_ID : constant Location_ID := To_Location_ID ("SHOVEL");
+   X_ID      : constant Location_ID := To_Location_ID ("X");
+   Last_ID   : constant Location_ID := Location_ID (All_Locations.Last_Index);
 
-      Result : constant Coord := Get_Position (Shovel_ID);
+   type Resolved_Location is record
+      Resolved : Boolean := False;
+      Position : Coord;
+   end record;
+   type Resolved_Array is array (Location_ID range <>) of Resolved_Location;
+
+   function Solve_Constraints return Resolved_Array is
+      Location_Count : constant Natural := Natural (All_Locations.Length);
+      Intruction_Count : constant Natural := Natural (All_Instructions.Length);
+
+      type Value_Type is new Long_Integer;
+      package Matrices is new Integer_Matrices (Element_Type => Value_Type);
+      use Matrices;
+
+      type Matrix_Access is access Matrix;
+      Equations : constant Matrix_Access := new Matrix
+            (1 .. Constraint_Index (2 * Intruction_Count),
+             1 .. Variable_Index (2 * Location_Count + 1));
+
+      function Row_Constraint_Index (Instr_Index : Positive)
+         return Constraint_Index is (Constraint_Index (Instr_Index) * 2 - 1);
+      function Col_Constraint_Index (Instr_Index : Positive)
+         return Constraint_Index is (Constraint_Index (Instr_Index) * 2);
+      function Row_Variable_Index (ID : Location_ID)
+         return Variable_Index is (Variable_Index (ID) * 2 - 1);
+      function Col_Variable_Index (ID : Location_ID)
+         return Variable_Index is (Variable_Index (ID) * 2);
+      Constant_Index : constant Variable_Index := Equations'Last (2);
+
+      Raw_Solutions : Solution_Array
+         (Equations'First (2) .. Equations'Last (2) - 1);
+
+      Results : Resolved_Array (Location_ID'First .. Last_ID);
    begin
-      return To_String (Result);
-   end Part_1;
+      for C in Equations'Range (1) loop
+         for V in Equations'Range (2) loop
+            Equations (C, V) := 0;
+         end loop;
+      end loop;
+      for I in All_Instructions.First_Index .. All_Instructions.Last_Index loop
+         declare
+            Instr : constant Instruction_Type := All_Instructions (I);
+         begin
+            case Instr.Kind is
+               when Absolute =>
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.Target_ID)) := 1;
+                  Equations (Row_Constraint_Index (I),
+                          Constant_Index) := Value_Type (Instr.Position.Row);
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.Target_ID)) := 1;
+                  Equations (Col_Constraint_Index (I),
+                          Constant_Index) := Value_Type (Instr.Position.Col);
+               when Relative =>
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.Target_ID)) := 1;
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.From_ID)) := -1;
+                  Equations (Row_Constraint_Index (I),
+                          Constant_Index) := Value_Type (Instr.Relative.Row);
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.Target_ID)) := 1;
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.From_ID)) := -1;
+                  Equations (Col_Constraint_Index (I),
+                          Constant_Index) := Value_Type (Instr.Relative.Col);
+               when Between =>
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.Target_ID)) := 2;
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.ID1)) := -1;
+                  Equations (Row_Constraint_Index (I),
+                          Row_Variable_Index (Instr.ID2)) := -1;
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.Target_ID)) := 2;
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.ID1)) := -1;
+                  Equations (Col_Constraint_Index (I),
+                          Col_Variable_Index (Instr.ID2)) := -1;
+            end case;
+         end;
+      end loop;
 
-   function Part_2 return Natural is (0);
+      Gaussian_Elimination (Equations.all);
+      Raw_Solutions := Get_Solved (Equations.all);
+
+      for ID in Results'Range loop
+         if Raw_Solutions (Row_Variable_Index (ID)).State = Solved and then
+            Raw_Solutions (Col_Variable_Index (ID)).State = Solved
+         then
+            Results (ID).Resolved := True;
+            Results (ID).Position.Row :=
+               Integer (Raw_Solutions (Row_Variable_Index (ID)).Value);
+            Results (ID).Position.Col :=
+               Integer (Raw_Solutions (Col_Variable_Index (ID)).Value);
+         end if;
+      end loop;
+
+      return Results;
+   end Solve_Constraints;
+
+   Results : constant Resolved_Array := Solve_Constraints;
+
+   function Get_Result (ID : Location_ID) return Coord is
+   begin
+      if Results (ID).Resolved then
+         return Results (ID).Position;
+      else
+         raise Program_Error with
+            "Location " & All_Locations (ID) & " not resolved";
+      end if;
+   end Get_Result;
+
+   function Part_1 return String is
+      (To_String (Get_Result (Shovel_ID)));
+   function Part_2 return String is
+      (To_String (Get_Result (X_ID)));
 begin
-   Read_Input ("input/day7.txt");
-
    Put_Line ("Part 1: " & Part_1);
-   Put_Line ("Part 2:" & Part_2'Image);
+   Put_Line ("Part 2: " & Part_2);
 end Day7;
