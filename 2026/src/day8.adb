@@ -53,8 +53,8 @@ procedure Day8 is
       Read_Input ("input/day8.txt");
 
    function Part_1 return String is
-      Password_Start : constant Positive := Input.Start;
-      Password_End : constant Positive := Password_Start + Input.Length;
+      Password_First : constant Positive := Input.Start;
+      Password_Last : constant Positive := Password_First + Input.Length - 1;
 
       use Ada.Strings.Unbounded;
 
@@ -62,25 +62,86 @@ procedure Day8 is
 
       Step : Positive := 1;
    begin
-      while Length (Contents) < Password_End loop
+      while Length (Contents) < Password_Last loop
          for I in reverse Step .. Step + Step - 1 loop
             Append (Contents, Element (Contents, I));
          end loop;
          Step := Step + 1;
       end loop;
-      return Slice (Contents, Password_Start, Password_End);
+      return Slice (Contents, Password_First, Password_Last);
    end Part_1;
 
    function Part_2 return String is
+      Password_Length : constant Positive := Input.Length;
+
       Offset : constant Long_Integer := 100000000000000;
+      Password_First : constant Long_Integer :=
+         Long_Integer (Input.Start) + Offset;
+
+      Seed_Length : constant Long_Integer :=
+         Long_Integer (Input.Seed.all'Length);
+
+      function Sqrt (N : Long_Integer) return Long_Integer
+         is (if N = 0 then 0
+             else
+               (declare
+                  Estimate : constant Long_Integer := 2 * Sqrt (N / 4);
+                begin (if N < (Estimate + 1) ** 2
+                  then Estimate
+                  else Estimate + 1)))
+         with Pre => (N >= 0),
+            Post => (Sqrt'Result ** 2 <= N and then
+                     N < (Sqrt'Result + 1) ** 2);
+
+      function Triangle_Number (N : Long_Integer) return Long_Integer
+         is (N * (N + 1) / 2);
+
+      function Triangle_Index_Of (T : Long_Integer) return Long_Integer
+         is ((Sqrt (8 * (T - 1) + 1) - 1) / 2 + 1)
+         with
+            Pre => (T > 0),
+            Post =>
+               (Triangle_Number (Triangle_Index_Of'Result - 1) < T and then
+                T <= Triangle_Number (Triangle_Index_Of'Result));
+
+      function Source_Index (N : Long_Integer) return Long_Integer
+         is (if N <= Seed_Length
+             then N
+             else
+               (declare
+                  I : constant Long_Integer := N - Seed_Length;
+                  K : constant Long_Integer := Triangle_Index_Of (I);
+                begin (K + Triangle_Number (K) - I)))
+         with
+            Pre => (N > 0),
+            Post => (1 <= Source_Index'Result and then
+                     Source_Index'Result < N);
+
+      function Base_Index (N : Long_Integer) return Positive
+         with
+            Pre => (N > 0),
+            Post => (Base_Index'Result in 1 .. Input.Seed.all'Length)
+      is
+         I : Long_Integer := N;
+      begin
+         while I > Seed_Length loop
+            I := Source_Index (I);
+         end loop;
+         return Positive (I);
+      end Base_Index;
+
+      function Seed_Index (N : Long_Integer) return Positive is
+         (Input.Seed.all'First + Base_Index (N) - 1);
+
+      Result : String (1 .. Password_Length);
    begin
-      return "";
+      for I in 0 .. Password_Length - 1 loop
+         Result (Result'First + I) :=
+            Input.Seed (Seed_Index (Password_First + Long_Integer (I)));
+      end loop;
+      return Result;
    end Part_2;
 begin
-   Put_Line ("Seed: " & Input.Seed.all);
-   Put_Line ("Password start: " & Input.Start'Image);
-   Put_Line ("Password length: " & Input.Length'Image);
-
    Put_Line ("Part 1: " & Part_1);
    Put_Line ("Part 2: " & Part_2);
 end Day8;
