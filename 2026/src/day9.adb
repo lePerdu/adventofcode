@@ -1,0 +1,234 @@
+with Ada.Text_IO; use Ada.Text_IO;
+with Grids;
+
+procedure Day9 is
+   type Tile is
+      (Obstruction, Damaged, Up_Down, Left_Right,
+       Down_Right, Down_Left, Up_Right, Up_Left);
+   subtype Connection_Tile is Tile range Up_Down .. Up_Left;
+
+   Parse_Error : exception;
+
+   function From_Character (C : Character) return Tile is
+      (case C is
+         when '#' => Obstruction,
+         when '.' => Damaged,
+         when '|' => Up_Down,
+         when '-' => Left_Right,
+         when 'F' => Down_Right,
+         when '7' => Down_Left,
+         when 'L' => Up_Right,
+         when 'J' => Up_Left,
+         when others => raise Parse_Error);
+
+   function To_Character (T : Tile) return Character is
+      (case T is
+         when Obstruction => '#',
+         when Damaged     => '.',
+         when Up_Down     => '|',
+         when Left_Right  => '-',
+         when Down_Right  => 'F',
+         when Down_Left   => '7',
+         when Up_Right    => 'L',
+         when Up_Left     => 'J');
+
+   package Tile_Grids is new Grids
+      (Index_Type => Positive, Element_Type => Tile);
+   subtype Board_Grid is Tile_Grids.Grid;
+
+   type Direction is (Up, Down, Left, Right);
+   function Opposite (D : Direction) return Direction is
+      (case D is
+         when Up => Down,
+         when Down => Up,
+         when Left => Right,
+         when Right => Left);
+   function "-" (D : Direction) return Direction renames Opposite;
+
+   type Direction_Set is array (Direction) of Boolean;
+   No_Directions : constant Direction_Set := [others => False];
+   All_Directions : constant Direction_Set := [others => True];
+
+   function Contains (S : Direction_Set; D : Direction) return Boolean is
+      (case D is
+         when Up    => S (Up),
+         when Down  => S (Down),
+         when Left  => S (Left),
+         when Right => S (Right));
+   function Intersection (S1, S2 : Direction_Set) return Direction_Set is
+      ((Up    => S1 (Up)    and then S2 (Up),
+        Down  => S1 (Down)  and then S2 (Down),
+        Left  => S1 (Left)  and then S2 (Left),
+        Right => S1 (Right) and then S2 (Right)));
+   function "and" (S1, S2 : Direction_Set) return Direction_Set
+      renames Intersection;
+   function Invert (S : Direction_Set) return Direction_Set is
+      ((Up    => not S (Up),
+        Down  => not S (Down),
+        Left  => not S (Left),
+        Right => not S (Right)));
+   function "not" (S : Direction_Set) return Direction_Set renames Invert;
+
+   function Tile_Connections (T : Connection_Tile)
+      return Direction_Set is (case T is
+         when Up_Down     => [Up => True, Down => True, others => False],
+         when Left_Right  => [Left => True, Right => True, others => False],
+         when Down_Right  => [Down => True, Right => True, others => False],
+         when Down_Left   => [Down => True, Left => True, others => False],
+         when Up_Right    => [Up => True, Right => True, others => False],
+         when Up_Left     => [Up => True, Left => True, others => False]);
+
+   function Tile_Must_Connect (T : Tile)
+      return Direction_Set is (case T is
+         when Obstruction | Damaged => No_Directions,
+         when others => Tile_Connections (T));
+
+   function Tile_Can_Connect (T : Tile)
+      return Direction_Set is (case T is
+         when Obstruction => No_Directions,
+         when Damaged => All_Directions,
+         when others => Tile_Connections (T));
+
+   function In_Bounds (B : Board_Grid; Row, Col : Natural) return Boolean
+      is (Row in B'Range (1) and then Col in B'Range (2));
+
+   function Position_Directions (B : Board_Grid; Row, Col : Positive)
+      return Direction_Set
+      with Pre => (In_Bounds (B, Row, Col))
+   is
+      Result : Direction_Set := All_Directions;
+   begin
+      if Row = B'First (1) then
+         Result (Up) := False;
+      end if;
+      if Row = B'Last (1) then
+         Result (Down) := False;
+      end if;
+      if Col = B'First (2) then
+         Result (Left) := False;
+      end if;
+      if Col = B'Last (2) then
+         Result (Right) := False;
+      end if;
+      return Result;
+   end Position_Directions;
+
+   function Cell_Can_Connect (B : Board_Grid; Row, Col : Natural)
+      return Direction_Set
+      is (if In_Bounds (B, Row, Col)
+         then (Position_Directions (B, Row, Col) and
+               Tile_Can_Connect (B (Row, Col)))
+         else No_Directions);
+
+   function Cell_Must_Connect (B : Board_Grid; Row, Col : Natural)
+      return Direction_Set
+      is (if In_Bounds (B, Row, Col)
+         --  Grid is malformed if Position_Directions doesn't contain
+         --  Tile_Must_Connect
+         then Tile_Must_Connect (B (Row, Col))
+         else No_Directions);
+
+   function Read_Input is new Tile_Grids.Read_From_File
+      (From_Character => From_Character);
+
+   Main_Board : constant Board_Grid := Read_Input ("input/day9.txt");
+
+   procedure Put_Board (B : Board_Grid) is
+   begin
+      New_Line;
+      for Row in B'Range (1) loop
+         for Col in B'Range (2) loop
+            Put (To_Character (B (Row, Col)));
+         end loop;
+         New_Line;
+      end loop;
+   end Put_Board;
+
+   type Cost_Type is new Long_Integer;
+
+   function Must_Connect (Board : Board_Grid; Row, Col : Positive)
+      return Direction_Set
+   is
+      Result : Direction_Set;
+   begin
+      Result (Up) := Contains (Cell_Must_Connect (Board, Row - 1, Col), Down);
+      Result (Down) := Contains (Cell_Must_Connect (Board, Row + 1, Col), Up);
+      Result (Left) := Contains (Cell_Must_Connect (Board, Row, Col - 1), Right);
+      Result (Right) := Contains (Cell_Must_Connect (Board, Row, Col + 1), Left);
+      return Result;
+   end Must_Connect;
+
+   function Can_Connect (Board : Board_Grid; Row, Col : Positive)
+      return Direction_Set
+   is
+      Result : Direction_Set;
+   begin
+      Result (Up) := Contains (Cell_Can_Connect (Board, Row - 1, Col), Down);
+      Result (Down) := Contains (Cell_Can_Connect (Board, Row + 1, Col), Up);
+      Result (Left) := Contains (Cell_Can_Connect (Board, Row, Col - 1), Right);
+      Result (Right) := Contains (Cell_Can_Connect (Board, Row, Col + 1), Left);
+      Result := Result and Position_Directions (Board, Row, Col);
+      return Result;
+   end Can_Connect;
+
+   function Board_Cost (Board : Board_Grid) return Cost_Type is
+      Base, Multiplier, Total : Cost_Type := 0;
+   begin
+      for Row in Board'Range (1) loop
+         for Col in Board'Range (2) loop
+            Base := (case Board (Row, Col) is
+               when Up_Down    => 2,
+               when Left_Right => 3,
+               when Down_Right => 5,
+               when Down_Left  => 7,
+               when Up_Right   => 11,
+               when Up_Left    => 13,
+               when others     => 0);
+            Multiplier := 1 +
+               Cost_Type (Row - Board'First (1)) +
+               1000 * Cost_Type (Col - Board'First (2));
+            Total := Total + Base * Multiplier;
+         end loop;
+      end loop;
+      return Total;
+   end Board_Cost;
+
+   function Part_1 return Cost_Type is
+      Derived : Board_Grid := Main_Board;
+
+      Can_Conn, Must_Conn : Direction_Set;
+      Updated : Boolean;
+   begin
+      loop
+         Updated := False;
+         for Row in Derived'Range (1) loop
+            for Col in Derived'Range (2) loop
+               if Derived (Row, Col) = Damaged then
+                  Must_Conn := Must_Connect (Derived, Row, Col);
+                  Can_Conn := Can_Connect (Derived, Row, Col);
+                  for T in Connection_Tile loop
+                     declare
+                        TC : constant Direction_Set := Tile_Connections (T);
+                     begin
+                        if Must_Conn = TC or else Can_Conn = TC then
+                           Derived (Row, Col) := T;
+                           Updated := True;
+                           exit;
+                        end if;
+                     end;
+                  end loop;
+               end if;
+            end loop;
+         end loop;
+
+         exit when not Updated;
+      end loop;
+
+      return Board_Cost (Derived);
+   end Part_1;
+
+   function Part_2 return Cost_Type is (0);
+begin
+   Put_Line ("Part 1:" & Part_1'Image);
+   Put_Line ("Part 2:" & Part_2'Image);
+end Day9;
