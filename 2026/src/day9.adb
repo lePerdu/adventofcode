@@ -1,3 +1,4 @@
+with Ada.Containers.Hashed_Sets;
 with Ada.Text_IO; use Ada.Text_IO;
 with Grids;
 
@@ -43,7 +44,6 @@ procedure Day9 is
          when Down => Up,
          when Left => Right,
          when Right => Left);
-   function "-" (D : Direction) return Direction renames Opposite;
 
    type Direction_Set is array (Direction) of Boolean;
    No_Directions : constant Direction_Set := [others => False];
@@ -56,18 +56,15 @@ procedure Day9 is
          when Left  => S (Left),
          when Right => S (Right));
    function Intersection (S1, S2 : Direction_Set) return Direction_Set is
-      ((Up    => S1 (Up)    and then S2 (Up),
+      ([Up    => S1 (Up)    and then S2 (Up),
         Down  => S1 (Down)  and then S2 (Down),
         Left  => S1 (Left)  and then S2 (Left),
-        Right => S1 (Right) and then S2 (Right)));
-   function "and" (S1, S2 : Direction_Set) return Direction_Set
-      renames Intersection;
+        Right => S1 (Right) and then S2 (Right)]);
    function Invert (S : Direction_Set) return Direction_Set is
-      ((Up    => not S (Up),
+      ([Up    => not S (Up),
         Down  => not S (Down),
         Left  => not S (Left),
-        Right => not S (Right)));
-   function "not" (S : Direction_Set) return Direction_Set renames Invert;
+        Right => not S (Right)]);
 
    function Tile_Connections (T : Connection_Tile)
       return Direction_Set is (case T is
@@ -116,8 +113,9 @@ procedure Day9 is
    function Cell_Can_Connect (B : Board_Grid; Row, Col : Natural)
       return Direction_Set
       is (if In_Bounds (B, Row, Col)
-         then (Position_Directions (B, Row, Col) and
-               Tile_Can_Connect (B (Row, Col)))
+         then Intersection
+            (Position_Directions (B, Row, Col),
+             Tile_Can_Connect (B (Row, Col)))
          else No_Directions);
 
    function Cell_Must_Connect (B : Board_Grid; Row, Col : Natural)
@@ -167,7 +165,7 @@ procedure Day9 is
       Result (Down) := Contains (Cell_Can_Connect (Board, Row + 1, Col), Up);
       Result (Left) := Contains (Cell_Can_Connect (Board, Row, Col - 1), Right);
       Result (Right) := Contains (Cell_Can_Connect (Board, Row, Col + 1), Left);
-      Result := Result and Position_Directions (Board, Row, Col);
+      Result := Intersection (Result, Position_Directions (Board, Row, Col));
       return Result;
    end Can_Connect;
 
@@ -227,7 +225,112 @@ procedure Day9 is
       return Board_Cost (Derived);
    end Part_1;
 
-   function Part_2 return Cost_Type is (0);
+   function Part_2 return Cost_Type is
+      type Coord is record
+         --  TODO: Use 16-bit indices to save space?
+         Row, Col : Positive;
+      end record;
+      type Group_ID is new Coord;
+
+      type Constraint is record
+         Group : Group_ID;
+         Cell : Tile;
+         Can_Conn, Must_Conn : Direction_Set;
+      end record;
+
+      package Constraint_Grids is new Grids
+         (Index_Type => Positive, Element_Type => Constraint);
+
+      Constraints : Constraint_Grids.Grid
+         (Main_Board'Range (1), Main_Board'Range (2));
+
+      --  TODO: Better hash function?
+      function Hash (C : Coord) return Ada.Containers.Hash_Type is
+         use Ada.Containers;
+      begin
+         return (Hash_Type (C.Row) * 37) or Hash_Type (C.Col);
+      end Hash;
+
+      --  TODO: use Bounded since size is bounded by grid size?
+      --  Need to check performance
+      package Coord_Set is new Ada.Containers.Hashed_Sets
+         (Element_Type => Coord, Hash => Hash, Equivalent_Elements => "=");
+      Propagate_Queue : Coord_Set.Set;
+
+      function Pop_Queue return Coord is
+         Cursor : Coord_Set.Cursor := Propagate_Queue.First;
+         Result : constant Coord := Propagate_Queue.Element (Cursor);
+      begin
+         Propagate_Queue.Delete (Cursor);
+         return Result;
+      end Pop_Queue;
+
+      procedure Ensure_Connected
+         (Row, Col : Natural; Group : Group_ID; Dir : Direction)
+      is
+         Changed : Boolean := False;
+      begin
+         if Row in Constraints'Range (1) and then
+            Col in Constraints'Range (2)
+         then
+            if Constraints (Row, Col).Group /= Group then
+               Constraints (Row, Col).Group := Group;
+               Changed := True;
+            end if;
+            if not Constraints (Row, Col).Must_Conn (Dir) then
+               Constraints (Row, Col).Must_Conn (Dir) := True;
+               Changed := True;
+            end if;
+            --  TODO: Check + set tile type
+            --  Error if current tile disagrees with new constraints?
+            if Changed then
+               Propagate_Queue.Include ((Row, Col));
+            end if;
+         end if;
+      end Ensure_Connected;
+   begin
+      for Row in Main_Board'Range (1) loop
+         for Col in Main_Board'Range (2) loop
+            if Main_Board (Row, Col) = Damaged then
+               Constraints (Row, Col).Cell := Main_Board (Row, Col);
+               Constraints (Row, Col).Group := (Row, Col);
+               Constraints (Row, Col).Can_Conn := Intersection
+                  (Tile_Can_Connect (Main_Board (Row, Col)),
+                   Position_Directions (Main_Board, Row, Col));
+               Constraints (Row, Col).Must_Conn :=
+                  Tile_Must_Connect (Main_Board (Row, Col));
+               if Main_Board (Row, Col) /= Damaged then
+                  Propagate_Queue.Insert ((Row, Col));
+               end if;
+            end if;
+         end loop;
+      end loop;
+
+      while not Propagate_Queue.Is_Empty loop
+         declare
+            This : constant Coord := Pop_Queue;
+            Row : constant Positive := This.Row;
+            Col : constant Positive := This.Col;
+            This_Constraint : constant Constraint := Constraints (Row, Col);
+         begin
+            if This_Constraint.Must_Conn (Up) then
+               Ensure_Connected (Row - 1, Col, This_Constraint.Group, Down);
+            end if;
+            if This_Constraint.Must_Conn (Down) then
+               Ensure_Connected (Row + 1, Col, This_Constraint.Group, Up);
+            end if;
+            if This_Constraint.Must_Conn (Left) then
+               Ensure_Connected (Row, Col - 1, This_Constraint.Group, Right);
+            end if;
+            if This_Constraint.Must_Conn (Right) then
+               Ensure_Connected (Row, Col + 1, This_Constraint.Group, Left);
+            end if;
+
+            --  TODO: Propagate "can't connect" as well
+         end;
+      end loop;
+      return 0;
+   end Part_2;
 begin
    Put_Line ("Part 1:" & Part_1'Image);
    Put_Line ("Part 2:" & Part_2'Image);
