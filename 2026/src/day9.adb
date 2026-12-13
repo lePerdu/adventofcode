@@ -22,28 +22,11 @@ procedure Day9 is
          when 'J' => Up_Left,
          when others => raise Parse_Error);
 
-   function To_Character (T : Tile) return Character is
-      (case T is
-         when Obstruction => '#',
-         when Damaged     => '.',
-         when Up_Down     => '|',
-         when Left_Right  => '-',
-         when Down_Right  => 'F',
-         when Down_Left   => '7',
-         when Up_Right    => 'L',
-         when Up_Left     => 'J');
-
    package Tile_Grids is new Grids
       (Index_Type => Positive, Element_Type => Tile);
    subtype Board_Grid is Tile_Grids.Grid;
 
    type Direction is (Up, Down, Left, Right);
-   function Opposite (D : Direction) return Direction is
-      (case D is
-         when Up => Down,
-         when Down => Up,
-         when Left => Right,
-         when Right => Left);
 
    type Direction_Set is array (Direction) of Boolean;
    No_Directions : constant Direction_Set := [others => False];
@@ -60,11 +43,6 @@ procedure Day9 is
         Down  => S1 (Down)  and then S2 (Down),
         Left  => S1 (Left)  and then S2 (Left),
         Right => S1 (Right) and then S2 (Right)]);
-   function Invert (S : Direction_Set) return Direction_Set is
-      ([Up    => not S (Up),
-        Down  => not S (Down),
-        Left  => not S (Left),
-        Right => not S (Right)]);
 
    function Tile_Connections (T : Connection_Tile)
       return Direction_Set is (case T is
@@ -131,16 +109,27 @@ procedure Day9 is
 
    Main_Board : constant Board_Grid := Read_Input ("input/day9.txt");
 
-   procedure Put_Board (B : Board_Grid) is
-   begin
-      New_Line;
-      for Row in B'Range (1) loop
-         for Col in B'Range (2) loop
-            Put (To_Character (B (Row, Col)));
-         end loop;
-         New_Line;
-      end loop;
-   end Put_Board;
+   --  function To_Character (T : Tile) return Character is
+   --     (case T is
+   --        when Obstruction => '#',
+   --        when Damaged     => '.',
+   --        when Up_Down     => '|',
+   --        when Left_Right  => '-',
+   --        when Down_Right  => 'F',
+   --        when Down_Left   => '7',
+   --        when Up_Right    => 'L',
+   --        when Up_Left     => 'J');
+
+   --  procedure Put_Board (B : Board_Grid) is
+   --  begin
+   --     New_Line;
+   --     for Row in B'Range (1) loop
+   --        for Col in B'Range (2) loop
+   --           Put (To_Character (B (Row, Col)));
+   --        end loop;
+   --        New_Line;
+   --     end loop;
+   --  end Put_Board;
 
    type Cost_Type is new Long_Integer;
 
@@ -149,10 +138,14 @@ procedure Day9 is
    is
       Result : Direction_Set;
    begin
-      Result (Up) := Contains (Cell_Must_Connect (Board, Row - 1, Col), Down);
-      Result (Down) := Contains (Cell_Must_Connect (Board, Row + 1, Col), Up);
-      Result (Left) := Contains (Cell_Must_Connect (Board, Row, Col - 1), Right);
-      Result (Right) := Contains (Cell_Must_Connect (Board, Row, Col + 1), Left);
+      Result (Up) :=
+         Contains (Cell_Must_Connect (Board, Row - 1, Col), Down);
+      Result (Down) :=
+         Contains (Cell_Must_Connect (Board, Row + 1, Col), Up);
+      Result (Left) :=
+         Contains (Cell_Must_Connect (Board, Row, Col - 1), Right);
+      Result (Right) :=
+         Contains (Cell_Must_Connect (Board, Row, Col + 1), Left);
       return Result;
    end Must_Connect;
 
@@ -161,10 +154,14 @@ procedure Day9 is
    is
       Result : Direction_Set;
    begin
-      Result (Up) := Contains (Cell_Can_Connect (Board, Row - 1, Col), Down);
-      Result (Down) := Contains (Cell_Can_Connect (Board, Row + 1, Col), Up);
-      Result (Left) := Contains (Cell_Can_Connect (Board, Row, Col - 1), Right);
-      Result (Right) := Contains (Cell_Can_Connect (Board, Row, Col + 1), Left);
+      Result (Up) :=
+         Contains (Cell_Can_Connect (Board, Row - 1, Col), Down);
+      Result (Down) :=
+         Contains (Cell_Can_Connect (Board, Row + 1, Col), Up);
+      Result (Left) :=
+         Contains (Cell_Can_Connect (Board, Row, Col - 1), Right);
+      Result (Right) :=
+         Contains (Cell_Can_Connect (Board, Row, Col + 1), Left);
       Result := Intersection (Result, Position_Directions (Board, Row, Col));
       return Result;
    end Can_Connect;
@@ -288,21 +285,48 @@ procedure Day9 is
             end if;
          end if;
       end Ensure_Connected;
+
+      procedure Ensure_Not_Connected (Row, Col : Natural; Dir : Direction) is
+         Changed : Boolean := False;
+      begin
+         if Row in Constraints'Range (1) and then
+            Col in Constraints'Range (2)
+         then
+            if Constraints (Row, Col).Can_Conn (Dir) then
+               Constraints (Row, Col).Can_Conn (Dir) := False;
+               Changed := True;
+            end if;
+            --  TODO: Check + set tile type
+            --  Error if current tile disagrees with new constraints?
+            if Changed then
+               Propagate_Queue.Include ((Row, Col));
+            end if;
+         end if;
+      end Ensure_Not_Connected;
+
+      function Group_Is (Group : Group_ID; Row, Col : Natural) return Boolean
+         is (Row in Constraints'Range (1) and then
+             Col in Constraints'Range (2) and then
+             Constraints (Row, Col).Group = Group);
    begin
       for Row in Main_Board'Range (1) loop
          for Col in Main_Board'Range (2) loop
-            if Main_Board (Row, Col) = Damaged then
-               Constraints (Row, Col).Cell := Main_Board (Row, Col);
-               Constraints (Row, Col).Group := (Row, Col);
+            Constraints (Row, Col).Cell := Main_Board (Row, Col);
+            Constraints (Row, Col).Group := (Row, Col);
+            if Main_Board (Row, Col) in Connection_Tile then
+               Constraints (Row, Col).Must_Conn :=
+                  Tile_Connections (Main_Board (Row, Col));
+               Constraints (Row, Col).Can_Conn :=
+                  Constraints (Row, Col).Must_Conn;
+            else
                Constraints (Row, Col).Can_Conn := Intersection
                   (Tile_Can_Connect (Main_Board (Row, Col)),
-                   Position_Directions (Main_Board, Row, Col));
+                     Position_Directions (Main_Board, Row, Col));
                Constraints (Row, Col).Must_Conn :=
                   Tile_Must_Connect (Main_Board (Row, Col));
-               if Main_Board (Row, Col) /= Damaged then
-                  Propagate_Queue.Insert ((Row, Col));
-               end if;
             end if;
+
+            Propagate_Queue.Insert ((Row, Col));
          end loop;
       end loop;
 
@@ -311,8 +335,52 @@ procedure Day9 is
             This : constant Coord := Pop_Queue;
             Row : constant Positive := This.Row;
             Col : constant Positive := This.Col;
-            This_Constraint : constant Constraint := Constraints (Row, Col);
+            This_Constraint : Constraint renames Constraints (Row, Col);
          begin
+            --  Don't make a loop unless forced to (which should be the last?)
+            if not This_Constraint.Must_Conn (Up) and then
+               Group_Is (This_Constraint.Group, Row - 1, Col)
+            then
+               Ensure_Not_Connected (Row - 1, Col, Down);
+               Ensure_Not_Connected (Row, Col, Up);
+            end if;
+            if not This_Constraint.Must_Conn (Down) and then
+               Group_Is (This_Constraint.Group, Row + 1, Col)
+            then
+               Ensure_Not_Connected (Row + 1, Col, Up);
+               Ensure_Not_Connected (Row, Col, Down);
+            end if;
+            if not This_Constraint.Must_Conn (Left) and then
+               Group_Is (This_Constraint.Group, Row, Col - 1)
+            then
+               Ensure_Not_Connected (Row, Col - 1, Right);
+               Ensure_Not_Connected (Row, Col, Left);
+            end if;
+            if not This_Constraint.Must_Conn (Right) and then
+               Group_Is (This_Constraint.Group, Row, Col + 1)
+            then
+               Ensure_Not_Connected (Row, Col + 1, Left);
+               Ensure_Not_Connected (Row, Col, Right);
+            end if;
+
+            if This_Constraint.Cell not in Connection_Tile then
+               for T in Connection_Tile loop
+                  declare
+                     TC : constant Direction_Set := Tile_Connections (T);
+                  begin
+                     if This_Constraint.Must_Conn = TC or else
+                        This_Constraint.Can_Conn = TC
+                     then
+                        This_Constraint.Cell := T;
+                        This_Constraint.Must_Conn := TC;
+                        This_Constraint.Can_Conn := TC;
+                        Propagate_Queue.Include (This);
+                        exit;
+                     end if;
+                  end;
+               end loop;
+            end if;
+
             if This_Constraint.Must_Conn (Up) then
                Ensure_Connected (Row - 1, Col, This_Constraint.Group, Down);
             end if;
@@ -326,10 +394,45 @@ procedure Day9 is
                Ensure_Connected (Row, Col + 1, This_Constraint.Group, Left);
             end if;
 
-            --  TODO: Propagate "can't connect" as well
+            --  TODO: Propagate "can't connect" as well?
+            if not This_Constraint.Can_Conn (Up) then
+               Ensure_Not_Connected (Row - 1, Col, Down);
+            end if;
+            if not This_Constraint.Can_Conn (Down) then
+               Ensure_Not_Connected (Row + 1, Col, Up);
+            end if;
+            if not This_Constraint.Can_Conn (Left) then
+               Ensure_Not_Connected (Row, Col - 1, Right);
+            end if;
+            if not This_Constraint.Can_Conn (Right) then
+               Ensure_Not_Connected (Row, Col + 1, Left);
+            end if;
          end;
       end loop;
-      return 0;
+
+      declare
+         Derived : constant Board_Grid :=
+            [for Row in Main_Board'Range (1) =>
+               [for Col in Main_Board'Range (2) =>
+                  Constraints (Row, Col).Cell]];
+         Damaged_Count : Natural := 0;
+      begin
+         for Row in Derived'Range (1) loop
+            for Col in Derived'Range (2) loop
+               if Derived (Row, Col) = Damaged then
+                  Damaged_Count := Damaged_Count + 1;
+               end if;
+            end loop;
+         end loop;
+
+         if Damaged_Count > 0 then
+            Put_Line ("Part 2: unsolved: " &
+                      Damaged_Count'Image &
+                      " damaged pieces remaining");
+            return 0;
+         end if;
+         return Board_Cost (Derived);
+      end;
    end Part_2;
 begin
    Put_Line ("Part 1:" & Part_1'Image);
