@@ -1,7 +1,7 @@
 FROM debian:12.15
 
 RUN apt-get update && \
-    apt-get install -y build-essential curl git man unzip wget && \
+    apt-get install -y build-essential curl git gdb man unzip wget && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /
