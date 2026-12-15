@@ -1,4 +1,5 @@
 with Ada.Containers.Vectors;
+with Ada.Text_IO;
 
 generic
    type Index_Type is range <>;
@@ -26,6 +27,10 @@ package Grids is
    generic
       with function From_Character (C : Character) return Element_Type is <>;
    function Read_From_File (File_Name : String) return Grid;
+
+   generic
+      with function From_Character (C : Character) return Element_Type is <>;
+   function Read_One_From_File (F : Ada.Text_IO.File_Type) return Grid;
 
    function Element_Or_Default
       (G : Grid; Row, Col : Integer; Default : Element_Type)

@@ -75,6 +75,25 @@ package body Grids is
       return Build (B);
    end Read_From_File;
 
+   function Read_One_From_File (F : Ada.Text_IO.File_Type) return Grid is
+      B : Builder;
+   begin
+      while not End_Of_File (F) loop
+         declare
+            Line : constant String := Get_Line (F);
+         begin
+            exit when Line = "";
+
+            Prepare_Row (B);
+            for C of Line loop
+               Append (B, From_Character (C));
+            end loop;
+            End_Row (B);
+         end;
+      end loop;
+      return Build (B);
+   end Read_One_From_File;
+
    function Element_Or_Default
       (G : Grid; Row, Col : Integer; Default : Element_Type)
       return Element_Type is
