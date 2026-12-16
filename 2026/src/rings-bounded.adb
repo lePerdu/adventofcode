@@ -8,6 +8,73 @@ package body Rings.Bounded is
       (R.Data'First +
          (R.Offset + Count_Type (I - Index_Type'First)) mod R.Capacity);
 
+   function First (R : Ring) return Cursor is
+      ((R'Unrestricted_Access, Index_Type'First));
+   function Last (R : Ring) return Cursor is
+      ((R'Unrestricted_Access, R.Last_Index));
+
+   function Next (Position : Cursor) return Cursor is
+   begin
+      if Position.Container = null or else
+         Position.Index >= Position.Container.Last_Index
+      then
+         return No_Element;
+      else
+         return (Position.Container, Position.Index + 1);
+      end if;
+   end Next;
+
+   function Previous (Position : Cursor) return Cursor is
+   begin
+      if Position.Container = null or else
+         Position.Index <= Position.Container.First_Index
+      then
+         return No_Element;
+      else
+         return (Position.Container, Position.Index - 1);
+      end if;
+   end Previous;
+
+   function Has_Element (Position : Cursor) return Boolean is
+      (Position.Container /= null and then
+       Position.Index in
+         Position.Container.First_Index .. Position.Container.Last_Index);
+   function Has_Element (R : Ring; Position : Cursor) return Boolean is
+      (Position.Container = R'Unrestricted_Access and then
+       Position.Index in
+         Position.Container.First_Index .. Position.Container.Last_Index);
+   function Element (R : Ring; Position : Cursor) return Element_Type is
+       (R.Element (Position.Index));
+   function Element (Position : Cursor) return Element_Type is
+      (Position.Container.Element (Position.Index));
+
+   function Constant_Reference (R : aliased Ring; Index : Index_Type)
+      return Constant_Reference_Type is
+      ((Element => R.Data (To_Data_Index (R, Index))'Access));
+   function Constant_Reference (R : aliased Ring; Position : Cursor)
+      return Constant_Reference_Type is
+      ((Element => R.Data (To_Data_Index (R, Position.Index))'Access));
+
+   function Reference (R : aliased in out Ring; Index : Index_Type)
+      return Reference_Type is
+      ((Element => R.Data (To_Data_Index (R, Index))'Access));
+   function Reference (R : aliased in out Ring; Position : Cursor)
+      return Reference_Type is
+      ((Element => R.Data (To_Data_Index (R, Position.Index))'Access));
+
+   overriding function First (Object : Iterator) return Cursor is
+      (Object.Container.First);
+   overriding function Last (Object : Iterator) return Cursor is
+      (Object.Container.Last);
+   overriding function Next (Object : Iterator; Position : Cursor)
+      return Cursor is (Next (Position));
+   overriding function Previous (Object : Iterator; Position : Cursor)
+      return Cursor is (Previous (Position));
+
+   function Iterate (R : Ring)
+      return Ring_Iterator_Interfaces.Reversible_Iterator'Class
+      is (Iterator'(Container => R'Unrestricted_Access));
+
    overriding function "=" (Left, Right : Ring) return Boolean is
    begin
       if Left.Count /= Right.Count then
@@ -33,8 +100,8 @@ package body Rings.Bounded is
          return;
       end if;
       Target.Clear;
-      for I in Source.First_Index .. Source.Last_Index loop
-         Target.Append (Source.Element (I));
+      for E of Source loop
+         Target.Append (E);
       end loop;
    end Assign;
 
@@ -42,8 +109,8 @@ package body Rings.Bounded is
       Result : Ring :=
          Empty (if Capacity = 0 then Source.Capacity else Capacity);
    begin
-      for I in Source.First_Index .. Source.Last_Index loop
-         Result.Append (Source.Element (I));
+      for E of Source loop
+         Result.Append (E);
       end loop;
       return Result;
    end Copy;

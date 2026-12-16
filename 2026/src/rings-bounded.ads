@@ -1,3 +1,5 @@
+with Ada.Iterator_Interfaces;
+
 generic
    type Index_Type is range <>;
    type Element_Type is private;
@@ -5,7 +7,13 @@ generic
 package Rings.Bounded is
    use Ada.Containers;
 
-   type Ring (Capacity : Count_Type) is tagged private;
+   type Ring (Capacity : Count_Type) is tagged private
+      with Constant_Indexing => Constant_Reference,
+           Variable_Indexing => Reference,
+           Default_Iterator => Iterate,
+           Iterator_Element => Element_Type;
+
+   Empty_Ring : constant Ring;
 
    subtype Extended_Index is
          Index_Type'Base range
@@ -13,7 +21,47 @@ package Rings.Bounded is
             Index_Type'Min (Index_Type'Base'Last - 1, Index_Type'Last) + 1;
    No_Index : constant Extended_Index := Extended_Index'First;
 
-   Empty_Ring : constant Ring;
+   type Cursor is private;
+   No_Element : constant Cursor;
+
+   function First (R : Ring) return Cursor;
+   function Last (R : Ring) return Cursor;
+   function Next (Position : Cursor) return Cursor;
+   function Previous (Position : Cursor) return Cursor;
+   function Has_Element (Position : Cursor) return Boolean;
+   function Has_Element (R : Ring; Position : Cursor) return Boolean;
+   function Element (R : Ring; Position : Cursor) return Element_Type
+      with Pre => Has_Element (R, Position);
+   function Element (Position : Cursor) return Element_Type
+      with Pre => Has_Element (Position);
+
+   type Constant_Reference_Type
+      (Element : not null access constant Element_Type) is limited private
+      with Implicit_Dereference => Element;
+
+   function Constant_Reference (R : aliased Ring; Index : Index_Type)
+      return Constant_Reference_Type
+      with Pre => Index in R.First_Index .. R.Last_Index;
+   function Constant_Reference (R : aliased Ring; Position : Cursor)
+      return Constant_Reference_Type
+      with Pre => Has_Element (R, Position);
+
+   type Reference_Type
+      (Element : not null access Element_Type) is limited private
+      with Implicit_Dereference => Element;
+
+   function Reference (R : aliased in out Ring; Index : Index_Type)
+      return Reference_Type
+      with Pre => Index in R.First_Index .. R.Last_Index;
+   function Reference (R : aliased in out Ring; Position : Cursor)
+      return Reference_Type
+      with Pre => Has_Element (R, Position);
+
+   package Ring_Iterator_Interfaces is new
+      Ada.Iterator_Interfaces (Cursor, Has_Element);
+
+   function Iterate (R : Ring)
+      return Ring_Iterator_Interfaces.Reversible_Iterator'Class;
 
    function Empty (Capacity : Count_Type) return Ring
       with Post => Empty'Result.Capacity = Capacity;
@@ -72,7 +120,7 @@ package Rings.Bounded is
       with Pre => R.Length > 0,
             Post => R.Length = R'Old.Length - 1;
 private
-   type Ring_Data is array (Count_Type range <>) of Element_Type;
+   type Ring_Data is array (Count_Type range <>) of aliased Element_Type;
    type Ring (Capacity : Count_Type) is tagged record
       Offset : Count_Type := 0;
       Count : Count_Type := 0;
@@ -80,4 +128,32 @@ private
    end record;
 
    Empty_Ring : constant Ring := (Capacity => 0, others => <>);
+
+   type Constant_Reference_Type
+      (Element : not null access constant Element_Type) is null record;
+   type Reference_Type
+      (Element : not null access Element_Type) is null record;
+
+   type Ring_Access is access all Ring
+      with Storage_Size => 0;
+
+   type Cursor is record
+      Container : Ring_Access;
+      Index : Index_Type;
+   end record;
+
+   No_Element : constant Cursor :=
+      (Container => null, Index => Index_Type'First);
+
+   type Iterator is new Ring_Iterator_Interfaces.Reversible_Iterator with
+      record
+         Container : Ring_Access;
+      end record;
+
+   overriding function First (Object : Iterator) return Cursor;
+   overriding function Last (Object : Iterator) return Cursor;
+   overriding function Next (Object : Iterator; Position : Cursor)
+      return Cursor;
+   overriding function Previous (Object : Iterator; Position : Cursor)
+      return Cursor;
 end Rings.Bounded;

@@ -1,3 +1,4 @@
+with Ada.Iterator_Interfaces;
 with Ada.Containers.Indefinite_Holders;
 with Rings.Bounded;
 
@@ -6,7 +7,11 @@ generic
    type Element_Type is private;
    with function "=" (Left, Right : Element_Type) return Boolean is <>;
 package Rings.Unbounded is
-   type Ring is tagged private;
+   type Ring is tagged private
+      with Constant_Indexing => Constant_Reference,
+           Variable_Indexing => Reference,
+           Default_Iterator => Iterate,
+           Iterator_Element => Element_Type;
 
    subtype Extended_Index is
          Index_Type'Base range
@@ -17,6 +22,48 @@ package Rings.Unbounded is
 
    function Empty (Capacity : Count_Type) return Ring
       with Post => Empty'Result.Capacity >= Capacity;
+
+   type Cursor is private;
+   No_Element : constant Cursor;
+
+   function First (R : Ring) return Cursor;
+   function Last (R : Ring) return Cursor;
+   function Next (Position : Cursor) return Cursor;
+   function Previous (Position : Cursor) return Cursor;
+   function Has_Element (Position : Cursor) return Boolean;
+   function Has_Element (R : Ring; Position : Cursor) return Boolean;
+   function Element (R : Ring; Position : Cursor) return Element_Type
+      with Pre => Has_Element (R, Position);
+   function Element (Position : Cursor) return Element_Type
+      with Pre => Has_Element (Position);
+
+   type Constant_Reference_Type
+      (Element : not null access constant Element_Type) is private
+      with Implicit_Dereference => Element;
+
+   function Constant_Reference (R : aliased Ring; Index : Index_Type)
+      return Constant_Reference_Type
+      with Pre => Index in R.First_Index .. R.Last_Index;
+   function Constant_Reference (R : aliased Ring; Position : Cursor)
+      return Constant_Reference_Type
+      with Pre => Has_Element (R, Position);
+
+   type Reference_Type
+      (Element : not null access Element_Type) is private
+      with Implicit_Dereference => Element;
+
+   function Reference (R : aliased in out Ring; Index : Index_Type)
+      return Reference_Type
+      with Pre => Index in R.First_Index .. R.Last_Index;
+   function Reference (R : aliased in out Ring; Position : Cursor)
+      return Reference_Type
+      with Pre => Has_Element (R, Position);
+
+   package Ring_Iterator_Interfaces is new
+      Ada.Iterator_Interfaces (Cursor, Has_Element);
+
+   function Iterate (R : Ring)
+      return Ring_Iterator_Interfaces.Reversible_Iterator'Class;
 
    overriding function "=" (Left, Right : Ring) return Boolean;
 
@@ -85,4 +132,32 @@ private
    end record;
 
    Empty_Ring : constant Ring := (Bounded => Ring_Holders.Empty_Holder);
+
+   type Constant_Reference_Type
+      (Element : not null access constant Element_Type) is null record;
+   type Reference_Type
+      (Element : not null access Element_Type) is null record;
+
+   type Ring_Access is access all Ring
+      with Storage_Size => 0;
+
+   type Cursor is record
+      Container : Ring_Access;
+      Index : Index_Type;
+   end record;
+
+   No_Element : constant Cursor :=
+      (Container => null, Index => Index_Type'First);
+
+   type Iterator is new Ring_Iterator_Interfaces.Reversible_Iterator with
+      record
+         Container : Ring_Access;
+      end record;
+
+   overriding function First (Object : Iterator) return Cursor;
+   overriding function Last (Object : Iterator) return Cursor;
+   overriding function Next (Object : Iterator; Position : Cursor)
+      return Cursor;
+   overriding function Previous (Object : Iterator; Position : Cursor)
+      return Cursor;
 end Rings.Unbounded;

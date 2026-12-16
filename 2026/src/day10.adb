@@ -114,10 +114,22 @@ procedure Day10 is
                if Map (Next.Position.Row, Next.Position.Col) = Shelter then
                   return Next.Distance;
                end if;
-               Check_Direction (Next.Position.Row - 1, Next.Position.Col, Next.Distance + 1);
-               Check_Direction (Next.Position.Row + 1, Next.Position.Col, Next.Distance + 1);
-               Check_Direction (Next.Position.Row, Next.Position.Col - 1, Next.Distance + 1);
-               Check_Direction (Next.Position.Row, Next.Position.Col + 1, Next.Distance + 1);
+               Check_Direction
+                  (Next.Position.Row - 1,
+                   Next.Position.Col,
+                   Next.Distance + 1);
+               Check_Direction
+                  (Next.Position.Row + 1,
+                   Next.Position.Col,
+                   Next.Distance + 1);
+               Check_Direction
+                  (Next.Position.Row,
+                   Next.Position.Col - 1,
+                   Next.Distance + 1);
+               Check_Direction
+                  (Next.Position.Row,
+                   Next.Position.Col + 1,
+                   Next.Distance + 1);
             end;
          end loop;
          raise Program_Error;
