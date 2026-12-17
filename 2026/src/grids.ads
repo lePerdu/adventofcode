@@ -36,11 +36,15 @@ package Grids is
       (G : Grid; Row, Col : Integer; Default : Element_Type)
       return Element_Type;
 private
+   --  TODO: Can Vector index type be computed to be the smallest type large
+   --  enough to hold Index_Type'Last * Index_Type'Last?
    package Vectors is new Ada.Containers.Vectors
-      (Index_Type, Element_Type);
+      (Index_Type => Positive, Element_Type => Element_Type);
+
+   subtype Count_Type is Index_Type'Base;
 
    type Builder is limited record
-      Rows, Cols, Cur_Row_Cols : Natural := 0;
+      Rows, Cols, Cur_Row_Cols : Count_Type := 0;
       Data : Vectors.Vector;
    end record;
 end Grids;

@@ -8,7 +8,8 @@ package body Grids is
    begin
       pragma Assert (B.Cur_Row_Cols = 0);
       if B.Rows > 0 then
-         B.Data.Reserve_Capacity (B.Data.Length + Count_Type (B.Cols));
+         B.Data.Reserve_Capacity
+            (B.Data.Length + Ada.Containers.Count_Type (B.Cols));
       end if;
    end Prepare_Row;
 
@@ -24,7 +25,7 @@ package body Grids is
          B.Cols := B.Cur_Row_Cols;
       elsif B.Cur_Row_Cols /= B.Cols then
          raise Constraint_Error with
-            "Row length mismatch: row" & Natural'Image (B.Rows + 1) &
+            "Row length mismatch: row" & Count_Type'Image (B.Rows + 1) &
             " has length" & B.Cur_Row_Cols'Image &
             "; expectd" & B.Cols'Image;
       end if;
@@ -44,16 +45,19 @@ package body Grids is
    function Build (B : Builder) return Grid is
       G : Grid
          (Index_Type'First ..
-            Index_Type (Integer (Index_Type'First) + B.Rows - 1),
+            Index_Type (Index_Type'First + B.Rows - 1),
           Index_Type'First ..
-            Index_Type (Integer (Index_Type'First) + B.Cols - 1));
-      I : Index_Type := Index_Type'First;
+            Index_Type (Index_Type'First + B.Cols - 1));
+      Cursor : Vectors.Cursor := B.Data.First;
    begin
-      pragma Assert (B.Rows * B.Cols = Natural (B.Data.Length));
+      pragma Assert
+         (Ada.Containers.Count_Type (B.Rows) *
+              Ada.Containers.Count_Type (B.Cols)
+          = B.Data.Length);
       for Row in G'Range (1) loop
          for Col in G'Range (2) loop
-            G (Row, Col) := B.Data (I);
-            I := Index_Type'Succ (I);
+            G (Row, Col) := B.Data (Cursor);
+            Cursor := Vectors.Next (Cursor);
          end loop;
       end loop;
       return G;
