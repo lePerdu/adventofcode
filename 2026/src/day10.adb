@@ -7,8 +7,6 @@ with Interfaces; use Interfaces;
 with Grids;
 with Rings.Unbounded;
 
-with Ada.Real_Time; use Ada.Real_Time;
-
 procedure Day10 is
    type Map_Cell is (Path, Crystal, Robot, Shelter);
 
