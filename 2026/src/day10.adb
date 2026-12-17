@@ -7,6 +7,8 @@ with Interfaces; use Interfaces;
 with Grids;
 with Rings.Unbounded;
 
+with Ada.Real_Time; use Ada.Real_Time;
+
 procedure Day10 is
    type Map_Cell is (Path, Crystal, Robot, Shelter);
 
@@ -218,8 +220,6 @@ procedure Day10 is
             Positions : Robot_Positions_Array;
             Distance, Distance_Estimate : Move_Count;
          end record;
-         function Move_Count_Before (Left, Right : Search_Point)
-            return Boolean is (Left.Distance < Right.Distance);
          function Estimate_Before (Left, Right : Search_Point)
             return Boolean is
                (Left.Distance_Estimate < Right.Distance_Estimate);
@@ -260,21 +260,20 @@ procedure Day10 is
             (Positions : Robot_Positions_Array; Distance : Move_Count)
          is
             Cursor : constant Visited_Maps.Cursor := Visited.Find (Positions);
-            Inserted : Boolean := False;
          begin
             if Visited_Maps.Has_Element (Cursor) then
                if Distance < Visited (Cursor) then
                   Visited (Cursor) := Distance;
-                  Inserted := True;
+                  --  TODO: Remove old entry from here? Should be OK to keep
+                  --  it, but it fills up the queue more than necessary
+                  DFS_Queue.Insert
+                     ((Positions => Positions,
+                       Distance => Distance,
+                       Distance_Estimate =>
+                           Distance + Estimate_Remaining (Positions)));
                end if;
             else
                Visited.Insert (Positions, Distance);
-               Inserted := True;
-            end if;
-
-            if Inserted then
-               --  TODO: Remove old entry from here? Should be OK to keep it,
-               --  but it fills up the queue more than necessary
                DFS_Queue.Insert
                   ((Positions => Positions,
                     Distance => Distance,
@@ -341,12 +340,33 @@ procedure Day10 is
          raise Program_Error;
       end Path_Length_To_Shelter;
 
+      Map_Totals : array (Input.First_Index .. Input.Last_Index) of Move_Count;
+
+      task type Map_Task is
+         entry Start (I : Positive);
+         entry Done;
+      end Map_Task;
+
+      task body Map_Task is
+         Index : Positive;
+      begin
+         accept Start (I : Positive) do
+            Index := I;
+         end Start;
+         Map_Totals (Index) := Path_Length_To_Shelter (Input (Index));
+         accept Done;
+      end Map_Task;
+
+      Map_Tasks : array (Input.First_Index .. Input.Last_Index) of Map_Task;
+
       Answer : Answer_Type := 1;
    begin
-      --  TODO: Make sure this doesn't copy maps
-      --  TODO: Use 'Reduce?
-      for Map of Input loop
-         Answer := Answer * Answer_Type (Path_Length_To_Shelter (Map));
+      for I in Input.First_Index .. Input.Last_Index loop
+         Map_Tasks (I).Start (I);
+      end loop;
+      for I in Input.First_Index .. Input.Last_Index loop
+         Map_Tasks (I).Done;
+         Answer := Answer * Answer_Type (Map_Totals (I));
       end loop;
       return Answer;
    end Part_2;
