@@ -16,6 +16,7 @@ project Adventofcode2026 is
       "day8.adb",
       "day9.adb",
       "day10.adb",
+      "day11.adb",
       --DAYN--
       "day_template.adb"
    );
