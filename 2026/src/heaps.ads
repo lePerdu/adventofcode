@@ -1,6 +1,4 @@
 with Ada.Containers.Vectors;
-with Ada.Iterator_Interfaces;
-with Ada.Containers.Indefinite_Holders;
 
 generic
    type Element_Type is private;
@@ -52,8 +50,10 @@ package Heaps is
            Post => Copy'Result.Length = Source.Length and then
                    Copy'Result.Capacity >=
                      (if Capacity = 0 then Source.Length else Capacity);
+
+   pragma Unevaluated_Use_Of_Old (Allow);
    procedure Move (Target, Source : in out Heap)
-      with Post => Target.Length = Source.Length'Old and
+      with Post => Target.Length = Source.Length'Old and then
                    Target.Capacity >= Source.Capacity'Old;
 
    function First_Element (Container : Heap) return Element_Type

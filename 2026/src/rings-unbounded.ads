@@ -7,6 +7,8 @@ generic
    type Element_Type is private;
    with function "=" (Left, Right : Element_Type) return Boolean is <>;
 package Rings.Unbounded is
+   use Ada.Containers;
+
    type Ring is tagged private
       with Constant_Indexing => Constant_Reference,
            Variable_Indexing => Reference,
@@ -89,8 +91,10 @@ package Rings.Unbounded is
            Post => Copy'Result.Length = Source.Length and then
                    Copy'Result.Capacity >=
                      (if Capacity = 0 then Source.Length else Capacity);
+
+   pragma Unevaluated_Use_Of_Old (Allow);
    procedure Move (Target, Source : in out Ring)
-      with Post => Target.Length = Source.Length'Old and
+      with Post => Target.Length = Source.Length'Old and then
                    Target.Capacity >= Source.Capacity'Old;
 
    function Element (R : Ring; I : Index_Type) return Element_Type
