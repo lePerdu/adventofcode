@@ -17,3 +17,5 @@ sed -i 's/\(\s*\)--DAYN--/\1"'"${file_name}"'",\n\0/' \
     "$project_root/adventofcode2026.gpr"
 sed -e "s/Day_Template/Day${day}/" -e "s/dayTemplate/day${day}/" \
     "$project_root/src/day_template.adb" >"$project_root/src/${file_name}"
+touch "$project_root/input/day$day.txt" \
+    "$project_root/input/day$day-example.txt"
